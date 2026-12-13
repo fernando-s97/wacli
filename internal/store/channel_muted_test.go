@@ -38,7 +38,7 @@ func TestOpenMigratesChatChannelMutedColumn(t *testing.T) {
 		t.Fatalf("create old schema: %v", err)
 	}
 	for _, m := range schemaMigrations {
-		if m.version >= 34 {
+		if m.version == channelMutedMigrationVersion {
 			continue
 		}
 		if _, err := raw.Exec(`INSERT INTO schema_migrations(version, name, applied_at) VALUES(?, ?, 1)`, m.version, m.name); err != nil {
@@ -80,7 +80,7 @@ func TestOpenMigratesChatChannelMutedColumn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen raw: %v", err)
 	}
-	if _, err := raw.Exec(`DELETE FROM schema_migrations WHERE version = 34`); err != nil {
+	if _, err := raw.Exec(`DELETE FROM schema_migrations WHERE version = ?`, channelMutedMigrationVersion); err != nil {
 		_ = raw.Close()
 		t.Fatalf("forget migration: %v", err)
 	}

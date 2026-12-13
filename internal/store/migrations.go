@@ -47,8 +47,14 @@ var schemaMigrations = []migration{
 	{version: 31, name: "content-free message change journal", up: migrateChanges},
 	{version: 32, name: "message receipt retrieval revisions", up: migrateReceiptRetrieval},
 	{version: 33, name: "ordered chat auto-unarchive", up: migrateChatAutoUnarchive},
-	{version: 34, name: "chat channel_muted column", up: migrateChatChannelMutedColumn},
+	{version: channelMutedMigrationVersion, name: "chat channel_muted column", up: migrateChatChannelMutedColumn},
 }
+
+// channelMutedMigrationVersion is far above upstream's numbers on purpose: this
+// local build must never record a version that a later upstream migration reuses,
+// since applied versions are skipped by number. Upstream's own channel_muted
+// migration, if any, then finds the column and does nothing.
+const channelMutedMigrationVersion = 1000
 
 // NULL means the channel's own mute state was never learned; rows are not backfilled.
 func migrateChatChannelMutedColumn(d *DB) error {
