@@ -68,6 +68,7 @@ type SyncOptions struct {
 	RefreshContacts     bool
 	RefreshGroups       bool
 	RefreshChannels     bool
+	ChannelRefreshEvery time.Duration // follow mode: refresh channels again this often (0 = once after connecting)
 	IdleExit            time.Duration // only used for bootstrap/once
 	MaxReconnect        time.Duration // max time to attempt reconnection before giving up (0 = unlimited)
 	StaleThreshold      time.Duration // force reconnect when keepalive failures last this long in follow mode (0 = disabled)
@@ -224,12 +225,18 @@ func (a *App) Sync(ctx context.Context, opts SyncOptions) (SyncResult, error) {
 		}
 	}
 	if opts.RefreshChannels {
-		if err := a.refreshNewsletters(syncCtx); err != nil {
-			a.emitWarning(
-				"refresh_channels_failed",
-				fmt.Sprintf("warning: failed to refresh channels: %v", err),
-				map[string]any{"error": err.Error()},
-			)
+		a.refreshChannels(syncCtx)
+		if opts.Mode == SyncModeFollow && opts.ChannelRefreshEvery > 0 {
+			loopCtx, stopLoop := context.WithCancel(syncCtx)
+			loopDone := make(chan struct{})
+			go func() {
+				defer close(loopDone)
+				a.refreshChannelsEvery(loopCtx, opts.ChannelRefreshEvery)
+			}()
+			defer func() {
+				stopLoop()
+				<-loopDone
+			}()
 		}
 	}
 	if opts.AfterConnect != nil {
@@ -264,6 +271,34 @@ func (a *App) Sync(ctx context.Context, opts SyncOptions) (SyncResult, error) {
 		}
 	}
 	return SyncResult{MessagesStored: messagesStored.Load()}, nil
+}
+
+// refreshChannels warns instead of failing: a channel refresh never stops sync.
+func (a *App) refreshChannels(ctx context.Context) {
+	err := a.refreshNewsletters(ctx)
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	a.emitWarning(
+		"refresh_channels_failed",
+		fmt.Sprintf("warning: failed to refresh channels: %v", err),
+		map[string]any{"error": err.Error()},
+	)
+}
+
+// refreshChannelsEvery repeats the channel refresh over the sync connection
+// until ctx ends.
+func (a *App) refreshChannelsEvery(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.refreshChannels(ctx)
+		}
+	}
 }
 
 func (a *App) connectForSync(ctx context.Context, opts SyncOptions) error {
