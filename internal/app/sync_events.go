@@ -125,6 +125,11 @@ func (a *App) addSyncEventHandler(ctx context.Context, opts SyncOptions, message
 					limits.appStatePending.Add(-1)
 				}
 			})
+		case *events.NewsletterMuteChange:
+			lastEvent.Store(nowUTC().UnixNano())
+			if err := a.storeChannelMute(v.ID, v.Mute); err != nil {
+				a.emitChatStateWarning("channel_mute", v.ID, err)
+			}
 		case *events.HistorySync:
 			lastEvent.Store(nowUTC().UnixNano())
 			a.handleHistorySync(ctx, opts, v, messagesStored, lastEvent, enqueueMedia, limits)

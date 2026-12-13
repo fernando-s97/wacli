@@ -99,6 +99,24 @@ func (a *App) refreshNewsletters(ctx context.Context) error {
 			name = meta.ID.String()
 		}
 		_ = a.db.UpsertChat(meta.ID.String(), "newsletter", name, now)
+		if meta.ViewerMeta != nil {
+			_ = a.storeChannelMute(meta.ID, meta.ViewerMeta.Mute)
+		}
+	}
+	return nil
+}
+
+// storeChannelMute records a channel's own mute state. Any state other than
+// "on" or "off" leaves what is stored unchanged.
+func (a *App) storeChannelMute(jid types.JID, state types.NewsletterMuteState) error {
+	if jid.Server != types.NewsletterServer {
+		return nil
+	}
+	switch state {
+	case types.NewsletterMuteOn:
+		return a.db.SetChatChannelMuted(jid.String(), true)
+	case types.NewsletterMuteOff:
+		return a.db.SetChatChannelMuted(jid.String(), false)
 	}
 	return nil
 }
