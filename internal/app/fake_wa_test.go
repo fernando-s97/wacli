@@ -66,21 +66,24 @@ type fakeWA struct {
 	getJoinedGroupsErr          error
 	getSubscribedNewslettersErr error
 	newsletterListCalls         int
-	decryptedReaction           *waProto.ReactionMessage
-	decryptReactionErr          error
-	sendPollCalls               []fakeSendPollCall
-	sendPollVoteCalls           []fakeSendPollVoteCall
-	decryptPollVoteFunc         func(evt *events.Message) (*waE2E.PollVoteMessage, error)
-	decryptSecretFunc           func(evt *events.Message) (*waE2E.Message, error)
-	onDemandHistory             func(lastKnown types.MessageInfo, count int) *events.HistorySync
-	onDemandEvent               func(lastKnown types.MessageInfo, count int) any
-	onDemandErr                 error
-	downloadHistory             func(notif *waE2E.HistorySyncNotification) (*waHistorySync.HistorySync, error)
-	deleteHistoryCalls          []*waE2E.HistorySyncNotification
-	appStateRecoveryErr         error
-	saveContactCalls            []fakeSaveContactCall
-	saveContactErr              error
-	saveContactAfterSend        func(call fakeSaveContactCall)
+	// newsletterListHook, when set, runs outside f.mu at the start of every
+	// GetSubscribedNewsletters; a non-nil error fails the call.
+	newsletterListHook   func(context.Context) error
+	decryptedReaction    *waProto.ReactionMessage
+	decryptReactionErr   error
+	sendPollCalls        []fakeSendPollCall
+	sendPollVoteCalls    []fakeSendPollVoteCall
+	decryptPollVoteFunc  func(evt *events.Message) (*waE2E.PollVoteMessage, error)
+	decryptSecretFunc    func(evt *events.Message) (*waE2E.Message, error)
+	onDemandHistory      func(lastKnown types.MessageInfo, count int) *events.HistorySync
+	onDemandEvent        func(lastKnown types.MessageInfo, count int) any
+	onDemandErr          error
+	downloadHistory      func(notif *waE2E.HistorySyncNotification) (*waHistorySync.HistorySync, error)
+	deleteHistoryCalls   []*waE2E.HistorySyncNotification
+	appStateRecoveryErr  error
+	saveContactCalls     []fakeSaveContactCall
+	saveContactErr       error
+	saveContactAfterSend func(call fakeSaveContactCall)
 	// saveContactErrAfterSend fails the send after saveContactAfterSend ran,
 	// like a 409 retry or a post-send fetch that fails after whatsmeow
 	// already applied (and journaled) a batch.
@@ -600,8 +603,16 @@ func (f *fakeWA) newsletterListCallCount() int {
 
 func (f *fakeWA) GetSubscribedNewsletters(ctx context.Context) ([]*types.NewsletterMetadata, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.newsletterListCalls++
+	hook := f.newsletterListHook
+	f.mu.Unlock()
+	if hook != nil {
+		if err := hook(ctx); err != nil {
+			return nil, err
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.getSubscribedNewslettersErr != nil {
 		return nil, f.getSubscribedNewslettersErr
 	}
