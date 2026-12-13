@@ -517,6 +517,9 @@ func (d *DB) ensureCurrentSchema() error {
 	if err := migrateChatUnreadCountColumn(d); err != nil {
 		return fmt.Errorf("ensure current chat unread count column: %w", err)
 	}
+	if err := migrateChatChannelMutedColumn(d); err != nil {
+		return fmt.Errorf("ensure current chat channel_muted column: %w", err)
+	}
 	if err := migrateMessagesQuotedColumns(d); err != nil {
 		return fmt.Errorf("ensure current messages quoted columns: %w", err)
 	}

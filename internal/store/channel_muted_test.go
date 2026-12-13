@@ -103,6 +103,41 @@ func TestOpenMigratesChatChannelMutedColumn(t *testing.T) {
 	}
 }
 
+func TestOpenRestoresChatChannelMutedColumnMissingDespiteVersionRow(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "wacli.db")
+	db, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	// An interrupted or pre-release store: the version row exists, the column does not.
+	raw, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatalf("sql.Open: %v", err)
+	}
+	if _, err := raw.Exec(`ALTER TABLE chats DROP COLUMN channel_muted`); err != nil {
+		_ = raw.Close()
+		t.Fatalf("drop column: %v", err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatalf("raw close: %v", err)
+	}
+	db, err = Open(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer db.Close()
+	cols, err := tableColumns(db.sql, "chats")
+	if err != nil {
+		t.Fatalf("tableColumns: %v", err)
+	}
+	if !cols["channel_muted"] {
+		t.Fatalf("chats columns = %v, want channel_muted restored", cols)
+	}
+}
+
 func TestOpenCreatesChatChannelMutedColumn(t *testing.T) {
 	db := openTestDB(t)
 	cols, err := tableColumns(db.sql, "chats")
