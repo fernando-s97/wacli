@@ -20,7 +20,10 @@ wacli channels leave --jid CHANNEL_JID
 - `channels info` fetches one joined channel live and updates the local chat row.
 - `channels join` accepts a full `https://whatsapp.com/channel/...` link or just the invite code.
 - `channels leave` unfollows the channel on WhatsApp.
-- `sync --refresh-channels` refreshes subscribed channel names into the local chat cache.
+- `sync --refresh-channels` refreshes subscribed channel names and each channel's own mute state into the local chat cache.
+- `sync --follow --refresh-channels --refresh-channels-interval 15m` repeats that refresh every 15 minutes (at least `1m`) over the same connection. A failed refresh only emits the `refresh_channels_failed` warning, and the repeats stop when sync stops.
+- While `sync` is connected, a mute change made on another device updates the channel's local mute state as it happens.
+- `chats show --jid CHANNEL_JID --json` and `chats list --json` report the owner's mute as `channel_muted`: `true` when muted, `false` when not, and `null` until WhatsApp has told this store. It is never merged into `muted_until`, and without `sync` running it is only as fresh as the last refresh or mute change seen.
 - `send text --to ...@newsletter` can send to channels when the authenticated account has permission.
 - `send file --to ...@newsletter` uses WhatsApp's unencrypted newsletter media upload path and requires channel posting permission.
 - Quoted file replies and `--ptt` voice-note mode are not supported for channels.

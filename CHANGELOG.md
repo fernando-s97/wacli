@@ -5,6 +5,8 @@
 - Auth: clear confirmed revoked sessions offline without losing the archive, reject revoked authentication results, and stop rejected phone-code waits and identify phone pairing timeouts. Thanks @bpdhuyve and @Alfredao (#617, #636).
 - Send: resolve direct-chat reaction ownership from local history in direct and delegated sends; warn when the target is absent. Thanks @brandon-julio-t (#618, #619).
 - Dependencies: refresh WhatsApp, networking, SQLite and SQL tooling modules plus pnpm and Node after the 48-hour cooldown; build with Go 1.27.5 while retaining the Go 1.27.0 and Node 24 minimums.
+- Channels: store a WhatsApp channel's own mute state as `channel_muted` (`true`, `false`, or `null` until learned) in `chats list --json` and `chats show --json`, filled by `sync --refresh-channels` and by mute changes made on another device while sync is connected. It stays separate from `muted_until`.
+- Sync: add `--refresh-channels-interval DURATION` to repeat the channel refresh over the `sync --follow` connection (at least `1m`; default off).
 
 ## 0.28.0 - 2026-12-08
 
