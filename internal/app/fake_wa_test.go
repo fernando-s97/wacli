@@ -65,6 +65,7 @@ type fakeWA struct {
 	getAllContactsErr           error
 	getJoinedGroupsErr          error
 	getSubscribedNewslettersErr error
+	newsletterListCalls         int
 	decryptedReaction           *waProto.ReactionMessage
 	decryptReactionErr          error
 	sendPollCalls               []fakeSendPollCall
@@ -658,9 +659,16 @@ func (f *fakeWA) FollowNewsletter(ctx context.Context, jid types.JID) error { re
 
 func (f *fakeWA) UnfollowNewsletter(ctx context.Context, jid types.JID) error { return nil }
 
+func (f *fakeWA) newsletterListCallCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.newsletterListCalls
+}
+
 func (f *fakeWA) GetSubscribedNewsletters(ctx context.Context) ([]*types.NewsletterMetadata, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.newsletterListCalls++
 	if f.getSubscribedNewslettersErr != nil {
 		return nil, f.getSubscribedNewslettersErr
 	}
