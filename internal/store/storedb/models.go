@@ -37,6 +37,7 @@ type Chat struct {
 	MutedUntil    int64
 	Unread        int64
 	UnreadCount   int64
+	ChannelMuted  sql.NullInt64
 }
 
 type Contact struct {

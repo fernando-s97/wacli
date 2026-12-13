@@ -7,7 +7,8 @@ CREATE TABLE IF NOT EXISTS chats (
     pinned INTEGER NOT NULL DEFAULT 0,
     muted_until INTEGER NOT NULL DEFAULT 0,
     unread INTEGER NOT NULL DEFAULT 0,
-    unread_count INTEGER NOT NULL DEFAULT 0
+    unread_count INTEGER NOT NULL DEFAULT 0,
+    channel_muted INTEGER -- NULL = never learned, 0 = not muted, 1 = muted; channels only
 );
 
 CREATE TABLE IF NOT EXISTS contacts (

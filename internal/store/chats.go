@@ -53,7 +53,7 @@ func (d *DB) ListChatsFiltered(f ChatListFilter) ([]Chat, error) {
 	if f.Limit <= 0 {
 		f.Limit = 50
 	}
-	q := `SELECT jid, kind, COALESCE(name,''), COALESCE(last_message_ts,0), COALESCE(archived,0), COALESCE(pinned,0), COALESCE(muted_until,0), COALESCE(unread,0), COALESCE(unread_count,0) FROM chats WHERE 1=1`
+	q := `SELECT jid, kind, COALESCE(name,''), COALESCE(last_message_ts,0), COALESCE(archived,0), COALESCE(pinned,0), COALESCE(muted_until,0), COALESCE(unread,0), COALESCE(unread_count,0), channel_muted FROM chats WHERE 1=1`
 	var args []any
 	if strings.TrimSpace(f.Query) != "" {
 		q += ` AND (LOWER(name) LIKE LOWER(?) ESCAPE '\' OR LOWER(jid) LIKE LOWER(?) ESCAPE '\')`
@@ -98,9 +98,11 @@ func (d *DB) ListChatsFiltered(f ChatListFilter) ([]Chat, error) {
 		var c Chat
 		var ts int64
 		var archived, pinned, unread, unreadCount int
-		if err := rows.Scan(&c.JID, &c.Kind, &c.Name, &ts, &archived, &pinned, &c.MutedUntil, &unread, &unreadCount); err != nil {
+		var channelMuted sql.NullInt64
+		if err := rows.Scan(&c.JID, &c.Kind, &c.Name, &ts, &archived, &pinned, &c.MutedUntil, &unread, &unreadCount, &channelMuted); err != nil {
 			return nil, err
 		}
+		c.ChannelMuted = channelMutedFromNull(channelMuted)
 		c.LastMessageTS = fromUnix(ts)
 		c.Archived = archived != 0
 		c.Pinned = pinned != 0
@@ -131,6 +133,12 @@ func (d *DB) SetChatPinned(jid string, pinned bool) error {
 
 func (d *DB) SetChatMutedUntil(jid string, mutedUntil int64) error {
 	return d.q.SetChatMutedUntil(storeCtx(), storedb.SetChatMutedUntilParams{Jid: jid, MutedUntil: mutedUntil})
+}
+
+// SetChatChannelMuted records a channel's own mute state. Callers pass
+// newsletter JIDs only; muted_until keeps following app-state mutes.
+func (d *DB) SetChatChannelMuted(jid string, muted bool) error {
+	return d.q.SetChatChannelMuted(storeCtx(), storedb.SetChatChannelMutedParams{Jid: jid, ChannelMuted: sqlNullInt64(boolToInt64(muted))})
 }
 
 func (d *DB) SetChatUnread(jid string, unread bool) error {
@@ -274,7 +282,7 @@ func (d *DB) ListChatsOlderThan(days int) ([]Chat, error) {
 	}
 	cutoff := nowUTC().AddDate(0, 0, -days)
 	rows, err := d.sql.Query(`
-		SELECT jid, kind, name, last_message_ts, archived, pinned, muted_until, unread, unread_count
+		SELECT jid, kind, name, last_message_ts, archived, pinned, muted_until, unread, unread_count, channel_muted
 		FROM (
 			SELECT
 				c.jid,
@@ -286,6 +294,7 @@ func (d *DB) ListChatsOlderThan(days int) ([]Chat, error) {
 				COALESCE(c.muted_until,0) AS muted_until,
 				COALESCE(c.unread,0) AS unread,
 				COALESCE(c.unread_count,0) AS unread_count,
+				c.channel_muted AS channel_muted,
 				CASE
 					WHEN COALESCE(MAX(m.ts), 0) > COALESCE(c.last_message_ts, 0) THEN COALESCE(MAX(m.ts), 0)
 					ELSE COALESCE(c.last_message_ts, 0)
@@ -307,9 +316,11 @@ func (d *DB) ListChatsOlderThan(days int) ([]Chat, error) {
 		var c Chat
 		var ts int64
 		var archived, pinned, unread, unreadCount int
-		if err := rows.Scan(&c.JID, &c.Kind, &c.Name, &ts, &archived, &pinned, &c.MutedUntil, &unread, &unreadCount); err != nil {
+		var channelMuted sql.NullInt64
+		if err := rows.Scan(&c.JID, &c.Kind, &c.Name, &ts, &archived, &pinned, &c.MutedUntil, &unread, &unreadCount, &channelMuted); err != nil {
 			return nil, err
 		}
+		c.ChannelMuted = channelMutedFromNull(channelMuted)
 		c.LastMessageTS = fromUnix(ts)
 		c.Archived = archived != 0
 		c.Pinned = pinned != 0
@@ -336,9 +347,18 @@ func chatFromRow(row storedb.GetChatRow) Chat {
 		Archived:      row.Archived != 0,
 		Pinned:        row.Pinned != 0,
 		MutedUntil:    row.MutedUntil,
+		ChannelMuted:  channelMutedFromNull(row.ChannelMuted),
 	}
 	applyChatUnread(&c, int(row.Unread), int(row.UnreadCount))
 	return c
+}
+
+func channelMutedFromNull(n sql.NullInt64) *bool {
+	if !n.Valid {
+		return nil
+	}
+	muted := n.Int64 != 0
+	return &muted
 }
 
 func applyChatUnread(c *Chat, unread, unreadCount int) {

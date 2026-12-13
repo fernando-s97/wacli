@@ -54,6 +54,23 @@ var schemaMigrations = []migration{
 	{version: 44, name: "ordered message mentions", up: migrateMentions},
 	{version: 45, name: "bounded message edit history", up: migrateEditHistory},
 	{version: 46, name: "message arrival journal and send provenance", up: migrateArrivals},
+	{version: 47, name: "chat channel_muted column", up: migrateChatChannelMutedColumn},
+}
+
+// NULL means the channel's own mute state was never learned; rows are not backfilled.
+func migrateChatChannelMutedColumn(d *DB) error {
+	hasChats, err := d.tableExists("chats")
+	if err != nil || !hasChats {
+		return err
+	}
+	has, err := d.tableHasColumn("chats", "channel_muted")
+	if err != nil || has {
+		return err
+	}
+	if _, err := d.sql.Exec(`ALTER TABLE chats ADD COLUMN channel_muted INTEGER`); err != nil {
+		return fmt.Errorf("add chats.channel_muted column: %w", err)
+	}
+	return nil
 }
 
 // Zero leaves legacy rows' existing timestamp as their freshness watermark.

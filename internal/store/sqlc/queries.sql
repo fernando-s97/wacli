@@ -14,7 +14,7 @@ ON CONFLICT(jid) DO UPDATE SET
     name=CASE WHEN excluded.name IS NOT NULL AND excluded.name != '' THEN excluded.name ELSE chats.name END;
 
 -- name: GetChat :one
-SELECT jid, kind, COALESCE(name,''), COALESCE(last_message_ts,0), COALESCE(archived,0), COALESCE(pinned,0), COALESCE(muted_until,0), COALESCE(unread,0), COALESCE(unread_count,0)
+SELECT jid, kind, COALESCE(name,''), COALESCE(last_message_ts,0), COALESCE(archived,0), COALESCE(pinned,0), COALESCE(muted_until,0), COALESCE(unread,0), COALESCE(unread_count,0), channel_muted
 FROM chats
 WHERE jid = ?;
 
@@ -37,6 +37,11 @@ ON CONFLICT(jid) DO UPDATE SET pinned=excluded.pinned;
 INSERT INTO chats(jid, kind, muted_until)
 VALUES(?, 'unknown', ?)
 ON CONFLICT(jid) DO UPDATE SET muted_until=excluded.muted_until;
+
+-- name: SetChatChannelMuted :exec
+INSERT INTO chats(jid, kind, channel_muted)
+VALUES(?, 'newsletter', ?)
+ON CONFLICT(jid) DO UPDATE SET channel_muted=excluded.channel_muted;
 
 -- name: DeletePollVotesForChat :exec
 DELETE FROM poll_votes WHERE chat_jid = ?;

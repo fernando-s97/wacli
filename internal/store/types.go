@@ -18,6 +18,7 @@ type Chat struct {
 	MutedUntil    int64     `json:"muted_until"`
 	Unread        bool      `json:"unread"`
 	UnreadCount   int       `json:"unread_count"`
+	ChannelMuted  *bool     `json:"channel_muted"` // a channel's own mute; nil until learned, never merged into muted_until
 }
 
 func (c Chat) Muted() bool {

@@ -304,7 +304,7 @@ func (q *Queries) FindPollByMsgID(ctx context.Context, msgID string) (FindPollBy
 }
 
 const getChat = `-- name: GetChat :one
-SELECT jid, kind, COALESCE(name,''), COALESCE(last_message_ts,0), COALESCE(archived,0), COALESCE(pinned,0), COALESCE(muted_until,0), COALESCE(unread,0), COALESCE(unread_count,0)
+SELECT jid, kind, COALESCE(name,''), COALESCE(last_message_ts,0), COALESCE(archived,0), COALESCE(pinned,0), COALESCE(muted_until,0), COALESCE(unread,0), COALESCE(unread_count,0), channel_muted
 FROM chats
 WHERE jid = ?
 `
@@ -319,6 +319,7 @@ type GetChatRow struct {
 	MutedUntil    int64
 	Unread        int64
 	UnreadCount   int64
+	ChannelMuted  sql.NullInt64
 }
 
 func (q *Queries) GetChat(ctx context.Context, jid string) (GetChatRow, error) {
@@ -334,6 +335,7 @@ func (q *Queries) GetChat(ctx context.Context, jid string) (GetChatRow, error) {
 		&i.MutedUntil,
 		&i.Unread,
 		&i.UnreadCount,
+		&i.ChannelMuted,
 	)
 	return i, err
 }
@@ -1597,6 +1599,22 @@ type SetChatArchivedAndUnpinParams struct {
 
 func (q *Queries) SetChatArchivedAndUnpin(ctx context.Context, arg SetChatArchivedAndUnpinParams) error {
 	_, err := q.db.ExecContext(ctx, setChatArchivedAndUnpin, arg.Jid, arg.Archived)
+	return err
+}
+
+const setChatChannelMuted = `-- name: SetChatChannelMuted :exec
+INSERT INTO chats(jid, kind, channel_muted)
+VALUES(?, 'newsletter', ?)
+ON CONFLICT(jid) DO UPDATE SET channel_muted=excluded.channel_muted
+`
+
+type SetChatChannelMutedParams struct {
+	Jid          string
+	ChannelMuted sql.NullInt64
+}
+
+func (q *Queries) SetChatChannelMuted(ctx context.Context, arg SetChatChannelMutedParams) error {
+	_, err := q.db.ExecContext(ctx, setChatChannelMuted, arg.Jid, arg.ChannelMuted)
 	return err
 }
 
