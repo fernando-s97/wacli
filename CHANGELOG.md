@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Channels: store a WhatsApp channel's own mute state as `channel_muted` (`true`, `false`, or `null` until learned) in `chats list --json` and `chats show --json`, filled by `sync --refresh-channels` and by mute changes made on another device while sync is connected. It stays separate from `muted_until`.
+- Sync: add `--refresh-channels-interval DURATION` to repeat the channel refresh over the `sync --follow` connection (at least `1m`; default off).
+
 ## 0.26.1 - 2026-11-15
 
 **Highlights:** preserve call history and caller identities through chat reconciliation, and fix Go security vulnerabilities.
