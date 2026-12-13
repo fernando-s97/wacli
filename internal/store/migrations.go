@@ -47,6 +47,23 @@ var schemaMigrations = []migration{
 	{version: 31, name: "content-free message change journal", up: migrateChanges},
 	{version: 32, name: "message receipt retrieval revisions", up: migrateReceiptRetrieval},
 	{version: 33, name: "ordered chat auto-unarchive", up: migrateChatAutoUnarchive},
+	{version: 34, name: "chat channel_muted column", up: migrateChatChannelMutedColumn},
+}
+
+// NULL means the channel's own mute state was never learned; rows are not backfilled.
+func migrateChatChannelMutedColumn(d *DB) error {
+	hasChats, err := d.tableExists("chats")
+	if err != nil || !hasChats {
+		return err
+	}
+	has, err := d.tableHasColumn("chats", "channel_muted")
+	if err != nil || has {
+		return err
+	}
+	if _, err := d.sql.Exec(`ALTER TABLE chats ADD COLUMN channel_muted INTEGER`); err != nil {
+		return fmt.Errorf("add chats.channel_muted column: %w", err)
+	}
+	return nil
 }
 
 func migratePlaceholderChatActivity(d *DB) error {
