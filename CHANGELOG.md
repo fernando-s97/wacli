@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sync: add `--webhook-secret-file PATH` to read the webhook HMAC secret from a file instead of `--webhook-secret`, which shows it in the process list. One trailing newline is removed; the file must be a regular, non-empty file of at most 4 KiB with no group or world access (mode `0600`); the two flags are mutually exclusive.
 - Channels: store a WhatsApp channel's own mute state as `channel_muted` (`true`, `false`, or `null` until learned) in `chats list --json` and `chats show --json`, filled by `sync --refresh-channels` and by mute changes made on another device while sync is connected. It stays separate from `muted_until`.
 - Sync: add `--refresh-channels-interval DURATION` to repeat the channel refresh over the `sync --follow` connection (at least `1m`; default off).
 

@@ -25,6 +25,7 @@ func newSyncCmd(flags *rootFlags) *cobra.Command {
 	var refreshChannelsInterval time.Duration
 	var webhookURL string
 	var webhookSecret string
+	var webhookSecretFile string
 	var webhookAllowPrivate bool
 	var webhookEventsFlag string
 	var sendSpacingFlag string
@@ -42,8 +43,23 @@ func newSyncCmd(flags *rootFlags) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if cmd.Flags().Changed("webhook-secret") && cmd.Flags().Changed("webhook-secret-file") {
+				return fmt.Errorf("--webhook-secret and --webhook-secret-file are mutually exclusive")
+			}
 			if webhookSecret != "" && webhookURL == "" {
 				return fmt.Errorf("--webhook-secret requires --webhook")
+			}
+			if webhookSecretFile != "" && webhookURL == "" {
+				return fmt.Errorf("--webhook-secret-file requires --webhook")
+			}
+			if cmd.Flags().Changed("webhook-secret-file") {
+				if webhookSecretFile == "" {
+					return fmt.Errorf("--webhook-secret-file needs a path")
+				}
+				webhookSecret, err = appPkg.ReadWebhookSecretFile(webhookSecretFile)
+				if err != nil {
+					return err
+				}
 			}
 			if cmd.Flags().Changed("webhook-events") && webhookURL == "" {
 				return fmt.Errorf("--webhook-events requires --webhook")
@@ -159,6 +175,7 @@ func newSyncCmd(flags *rootFlags) *cobra.Command {
 	cmd.Flags().DurationVar(&refreshChannelsInterval, "refresh-channels-interval", 0, "with --follow and --refresh-channels, refresh subscribed channels again every this long (at least 1m, 0 = only once after connecting)")
 	cmd.Flags().StringVar(&webhookURL, "webhook", "", "URL to POST live message JSON")
 	cmd.Flags().StringVar(&webhookSecret, "webhook-secret", "", "HMAC-SHA256 secret for X-Wacli-Signature header")
+	cmd.Flags().StringVar(&webhookSecretFile, "webhook-secret-file", "", "read the HMAC-SHA256 secret from this file (mode 0600 or stricter, up to 4 KiB, one trailing newline removed); keeps it out of the process list")
 	cmd.Flags().BoolVar(&webhookAllowPrivate, "webhook-allow-private", false, "allow webhook URLs that resolve to localhost or private networks")
 	cmd.Flags().StringVar(&webhookEventsFlag, "webhook-events", string(appPkg.SyncWebhookEventMessage), "comma-separated event types to POST: message, receipt, chat_presence")
 	cmd.Flags().Int64Var(&storage.maxMessages, "max-messages", 0, "maximum total messages to keep in the local DB before sync stops (0 = unlimited, or WACLI_SYNC_MAX_MESSAGES)")

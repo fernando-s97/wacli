@@ -8,7 +8,7 @@ import (
 
 func TestSyncCommandExposesWebhookFlags(t *testing.T) {
 	cmd := newSyncCmd(&rootFlags{})
-	for _, name := range []string{"webhook", "webhook-secret", "webhook-allow-private", "webhook-events"} {
+	for _, name := range []string{"webhook", "webhook-secret", "webhook-secret-file", "webhook-allow-private", "webhook-events"} {
 		if cmd.Flags().Lookup(name) == nil {
 			t.Fatalf("missing --%s flag", name)
 		}

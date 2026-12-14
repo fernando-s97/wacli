@@ -13,7 +13,7 @@ Remote logout stops sync and emits `logged_out`; it retains the existing success
 ## Command
 
 ```bash
-wacli sync [--once] [--follow] [--idle-exit 30s] [--max-reconnect 5m] [--stale-threshold DURATION] [--presence-mode normal|quiet] [--send-spacing DURATION|MIN-MAX] [--max-messages N] [--max-db-size SIZE] [--download-media] [--refresh-contacts] [--refresh-groups] [--refresh-channels] [--refresh-channels-interval DURATION] [--events] [--webhook URL] [--webhook-secret SECRET] [--webhook-events LIST]
+wacli sync [--once] [--follow] [--idle-exit 30s] [--max-reconnect 5m] [--stale-threshold DURATION] [--presence-mode normal|quiet] [--send-spacing DURATION|MIN-MAX] [--max-messages N] [--max-db-size SIZE] [--download-media] [--refresh-contacts] [--refresh-groups] [--refresh-channels] [--refresh-channels-interval DURATION] [--events] [--webhook URL] [--webhook-secret SECRET | --webhook-secret-file PATH] [--webhook-events LIST]
 ```
 
 ## Modes
@@ -32,7 +32,10 @@ wacli sync [--once] [--follow] [--idle-exit 30s] [--max-reconnect 5m] [--stale-t
 - `--refresh-channels` fetches subscribed WhatsApp Channels live and updates local chat rows, including each channel's own mute state (`channel_muted` in `chats` JSON).
 - `--refresh-channels-interval DURATION` repeats that refresh on the sync connection every `DURATION` (at least `1m`; default `0`, refresh once after connecting). It needs `--follow` and `--refresh-channels`. A failed refresh emits the `refresh_channels_failed` warning and sync continues. Mute changes made on another device while sync is connected update `channel_muted` as they arrive, without this flag.
 - `--webhook URL` posts successfully stored live message events as JSON on a bounded background worker. The payload includes `ChatName` when a locally resolved chat name is available.
-- `--webhook-secret SECRET` signs webhook payloads with `X-Wacli-Signature: sha256=<hmac>`.
+- `--webhook-secret SECRET` signs webhook payloads with `X-Wacli-Signature: sha256=<hmac>`. The value is visible in the process list; prefer `--webhook-secret-file`.
+- `--webhook-secret-file PATH` reads the same secret from a file, read once at start with exactly one trailing newline (`\n` or `\r\n`) removed and all other bytes kept. It is mutually exclusive with `--webhook-secret` and needs `--webhook`. The file must be a regular file (not a FIFO or device), non-empty, at most 4 KiB, and not group- or world-accessible (`chmod 600`; the permission check is skipped on Windows). Errors name the path, never the content.
+
+  File format contract: only one trailing `\n` or `\r\n` is ignored; every other byte, including other whitespace such as spaces or a second newline, is part of the secret. A verifier must read the same file the same way, or its HMAC will differ and signatures will be rejected. `scripts/check-webhook-secret-relay.sh PATH_TO_FERNANDO_CLI` signs with a file-read secret and checks the relay's verifier accepts it.
 - `--webhook-events LIST` selects which event types are posted, as a comma-separated list of `message`, `receipt`, and `chat_presence`. The default is `message`, which preserves the earlier message event shape. A list that omits `message` stops message posts, so `--webhook-events receipt` posts receipts only. `chat_presence` needs `--presence-mode normal` (the default): WhatsApp only sends typing notifications to devices that mark themselves available. See [Webhook payloads](#webhook-payloads).
 - Webhook delivery is best-effort: failures, request timeouts, and full-queue drops are logged as warnings and do not stop sync. Retries/backoff are intentionally out of scope for this flag.
 - If neither storage cap is configured, sync prints one warning because WhatsApp history can grow the local database substantially.
@@ -120,6 +123,6 @@ wacli sync --once --refresh-contacts --refresh-groups --refresh-channels
 wacli sync --follow --download-media
 wacli sync --once --events 2>events.ndjson
 wacli sync --follow --stale-threshold 2m --events 2>events.ndjson
-wacli sync --follow --webhook https://example.com/wacli --webhook-secret "$WACLI_WEBHOOK_SECRET"
+wacli sync --follow --webhook https://example.com/wacli --webhook-secret-file ~/.config/wacli/webhook-secret
 wacli sync --follow --webhook https://example.com/wacli --webhook-events message,receipt,chat_presence
 ```
