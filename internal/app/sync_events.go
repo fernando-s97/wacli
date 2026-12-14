@@ -54,6 +54,7 @@ type syncPresence struct {
 
 func (a *App) addSyncEventHandler(ctx context.Context, opts SyncOptions, messagesStored, lastEvent *atomic.Int64, disconnected chan<- struct{}, loggedOut chan<- struct{}, staleReconnect chan<- staleReconnectRequest, enqueueMedia func(string, string), enqueueWebhook func(syncWebhookEvent), limits *syncStorageLimits, ps *syncPresence, mediaQ *mediaQueue) (uint32, *sync.Map) {
 	var panicCount atomic.Int64
+	var connectedSeen atomic.Bool
 	var appStateRecoveries sync.Map
 	var unattributedReceiptsReported atomic.Bool
 	if enqueueWebhook == nil {
@@ -231,6 +232,11 @@ func (a *App) addSyncEventHandler(ctx context.Context, opts SyncOptions, message
 			// events: ask for every group's info afresh.
 			a.forgetAllGroupInfo()
 			a.emitOrPrint("connected", nil, "\nConnected.\n")
+			// The first Connected is the connect Sync already refreshed
+			// channels for; every later one is a reconnect.
+			if connectedSeen.Swap(true) && opts.onReconnect != nil {
+				opts.onReconnect()
+			}
 			ps.mu.Lock()
 			if !ps.cleanupStarted && opts.PresenceMode.SendsAvailablePresence() {
 				a.sendPresenceBounded(types.PresenceAvailable)

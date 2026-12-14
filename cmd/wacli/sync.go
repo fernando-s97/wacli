@@ -22,7 +22,6 @@ func newSyncCmd(flags *rootFlags) *cobra.Command {
 	var refreshContacts bool
 	var refreshGroups bool
 	var refreshChannels bool
-	var refreshChannelsInterval time.Duration
 	var webhookURL string
 	var webhookSecret string
 	var webhookAllowPrivate bool
@@ -64,9 +63,6 @@ func newSyncCmd(flags *rootFlags) *cobra.Command {
 			}
 			presenceMode, err := appPkg.ParseSyncPresenceMode(presenceModeFlag)
 			if err != nil {
-				return err
-			}
-			if err := validateRefreshChannelsInterval(refreshChannelsInterval, refreshChannels, once || !follow); err != nil {
 				return err
 			}
 			ctx, stop := signalContextWithEvents(out.NewEventWriter(os.Stderr, flags.events))
@@ -118,7 +114,6 @@ func newSyncCmd(flags *rootFlags) *cobra.Command {
 				RefreshContacts:     refreshContacts,
 				RefreshGroups:       refreshGroups,
 				RefreshChannels:     refreshChannels,
-				ChannelRefreshEvery: refreshChannelsInterval,
 				IdleExit:            idleExit,
 				MaxReconnect:        maxReconnect,
 				StaleThreshold:      staleThreshold,
@@ -156,7 +151,6 @@ func newSyncCmd(flags *rootFlags) *cobra.Command {
 	cmd.Flags().BoolVar(&refreshContacts, "refresh-contacts", false, "refresh contacts from session store into local DB")
 	cmd.Flags().BoolVar(&refreshGroups, "refresh-groups", false, "refresh joined groups and participant snapshots (live)")
 	cmd.Flags().BoolVar(&refreshChannels, "refresh-channels", false, "refresh subscribed channels (live) into local DB")
-	cmd.Flags().DurationVar(&refreshChannelsInterval, "refresh-channels-interval", 0, "with --follow and --refresh-channels, refresh subscribed channels again every this long (at least 1m, 0 = only once after connecting)")
 	cmd.Flags().StringVar(&webhookURL, "webhook", "", "URL to POST live message JSON")
 	cmd.Flags().StringVar(&webhookSecret, "webhook-secret", "", "HMAC-SHA256 secret for X-Wacli-Signature header")
 	cmd.Flags().BoolVar(&webhookAllowPrivate, "webhook-allow-private", false, "allow webhook URLs that resolve to localhost or private networks")
@@ -165,22 +159,4 @@ func newSyncCmd(flags *rootFlags) *cobra.Command {
 	cmd.Flags().StringVar(&storage.maxDBSize, "max-db-size", "", "maximum wacli.db disk usage before sync stops, e.g. 500MB or 2GB (default: WACLI_SYNC_MAX_DB_SIZE or unlimited)")
 	cmd.AddCommand(newSyncHealthCmd(flags))
 	return cmd
-}
-
-const minRefreshChannelsInterval = time.Minute
-
-func validateRefreshChannelsInterval(interval time.Duration, refreshChannels, once bool) error {
-	if interval == 0 {
-		return nil
-	}
-	if interval < minRefreshChannelsInterval {
-		return fmt.Errorf("--refresh-channels-interval must be at least %s, got %s", minRefreshChannelsInterval, interval)
-	}
-	if !refreshChannels {
-		return fmt.Errorf("--refresh-channels-interval requires --refresh-channels")
-	}
-	if once {
-		return fmt.Errorf("--refresh-channels-interval requires follow mode")
-	}
-	return nil
 }

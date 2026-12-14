@@ -57,24 +57,27 @@ func (m SyncPresenceMode) SendsAvailablePresence() bool {
 }
 
 type SyncOptions struct {
-	Mode                SyncMode
-	PresenceMode        SyncPresenceMode
-	AllowQR             bool
-	OnQRCode            func(string)
-	PairPhoneNumber     string
-	OnPairCode          func(string)
-	AfterConnect        func(context.Context) error
-	DownloadMedia       bool
-	RefreshContacts     bool
-	RefreshGroups       bool
-	RefreshChannels     bool
-	ChannelRefreshEvery time.Duration // follow mode: refresh channels again this often (0 = once after connecting)
-	IdleExit            time.Duration // only used for bootstrap/once
-	MaxReconnect        time.Duration // max time to attempt reconnection before giving up (0 = unlimited)
-	StaleThreshold      time.Duration // force reconnect when keepalive failures last this long in follow mode (0 = disabled)
-	MaxMessages         int64         // 0 = unlimited
-	MaxDBSizeBytes      int64         // 0 = unlimited
-	WarnNoLimits        bool
+	Mode            SyncMode
+	PresenceMode    SyncPresenceMode
+	AllowQR         bool
+	OnQRCode        func(string)
+	PairPhoneNumber string
+	OnPairCode      func(string)
+	AfterConnect    func(context.Context) error
+	DownloadMedia   bool
+	RefreshContacts bool
+	RefreshGroups   bool
+	RefreshChannels bool
+	IdleExit        time.Duration // only used for bootstrap/once
+	MaxReconnect    time.Duration // max time to attempt reconnection before giving up (0 = unlimited)
+	StaleThreshold  time.Duration // force reconnect when keepalive failures last this long in follow mode (0 = disabled)
+	MaxMessages     int64         // 0 = unlimited
+	MaxDBSizeBytes  int64         // 0 = unlimited
+	WarnNoLimits    bool
+	// Test hooks. onReconnect is set by Sync in follow mode; channelRefreshRetry
+	// overrides channelRefreshRetryDelay.
+	onReconnect         func()
+	channelRefreshRetry time.Duration
 	WebhookURL          string
 	WebhookSecret       string
 	WebhookAllowPrivate bool
@@ -177,6 +180,12 @@ func (a *App) Sync(ctx context.Context, opts SyncOptions) (SyncResult, error) {
 		defer stopWebhook()
 	}
 
+	var refresher *channelRefresher
+	if opts.RefreshChannels && opts.Mode == SyncModeFollow {
+		refresher = newChannelRefresher(a, opts.channelRefreshRetry)
+		opts.onReconnect = refresher.trigger
+	}
+
 	ps := &syncPresence{}
 	handlerID, appStateRecoveries := a.addSyncEventHandler(syncCtx, opts, &messagesStored, &lastEvent, disconnected, loggedOut, staleReconnect, enqueueMedia, enqueueWebhook, limits, ps, mediaQ)
 	defer a.wa.RemoveEventHandler(handlerID)
@@ -225,18 +234,11 @@ func (a *App) Sync(ctx context.Context, opts SyncOptions) (SyncResult, error) {
 		}
 	}
 	if opts.RefreshChannels {
-		a.refreshChannels(syncCtx)
-		if opts.Mode == SyncModeFollow && opts.ChannelRefreshEvery > 0 {
-			loopCtx, stopLoop := context.WithCancel(syncCtx)
-			loopDone := make(chan struct{})
-			go func() {
-				defer close(loopDone)
-				a.refreshChannelsEvery(loopCtx, opts.ChannelRefreshEvery)
-			}()
-			defer func() {
-				stopLoop()
-				<-loopDone
-			}()
+		channelsOK := a.refreshChannels(syncCtx)
+		if refresher != nil {
+			// Reconnects trigger the refresher; a failed refresh is retried.
+			stopRefresher := refresher.start(syncCtx, !channelsOK)
+			defer stopRefresher()
 		}
 	}
 	if opts.AfterConnect != nil {
@@ -271,34 +273,6 @@ func (a *App) Sync(ctx context.Context, opts SyncOptions) (SyncResult, error) {
 		}
 	}
 	return SyncResult{MessagesStored: messagesStored.Load()}, nil
-}
-
-// refreshChannels warns instead of failing: a channel refresh never stops sync.
-func (a *App) refreshChannels(ctx context.Context) {
-	err := a.refreshNewsletters(ctx)
-	if err == nil || ctx.Err() != nil {
-		return
-	}
-	a.emitWarning(
-		"refresh_channels_failed",
-		fmt.Sprintf("warning: failed to refresh channels: %v", err),
-		map[string]any{"error": err.Error()},
-	)
-}
-
-// refreshChannelsEvery repeats the channel refresh over the sync connection
-// until ctx ends.
-func (a *App) refreshChannelsEvery(ctx context.Context, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			a.refreshChannels(ctx)
-		}
-	}
 }
 
 func (a *App) connectForSync(ctx context.Context, opts SyncOptions) error {
